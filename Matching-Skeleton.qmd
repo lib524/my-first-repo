@@ -1,0 +1,941 @@
+---
+title: "Causality: Matching"
+subtitle: "Case Study: Impact of training programs on wages"
+author: Mike Aguilar | https://www.linkedin.com/in/mike-aguilar-econ/ 
+format: html
+editor: visual
+toc: true
+toc-depth: 5
+toc-location: left
+warning: false
+---
+
+# Introduction
+
+This exercise is based on Dehejia and Wahba (1999), "Causal Effects in Nonexperimental Studies: Reevaluating the Evaluation of Training Programs"
+
+Outcome: Real earnings in 1978 \[re78\]
+
+Treatment: Entry into job training program \[treat\]
+
+Treatment Effect: Impact of job training on earnings
+
+Potential Confounders: age \[age\], education \[educ & nodegree\], race \[race\], marital status \[married\], prior earnings \[re74,re75\]
+
+Approach: Matching
+
+## Using this document
+
+Throughout this code example, you'll see several questions indicated by "Q". Each question is followed by a solution, indicated by "A".
+
+The best way to learn this material is through active participation. I suggest that you attempt to formulate your own answers to each question before viewing the prepared "A" answer.
+
+## Initial "Whiteboarding"
+
+Q: Can you draw the DAG for this exercise?
+
+A: 
+
+Q: What does the ATT estimate mean in this case? How about ATC and ATE?
+
+A:
+
+
+
+## Housekeeping
+
+```{r}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls()) # clear workspace
+cat("\014")  # clear console
+library("MatchIt")
+library("marginaleffects")
+library("dplyr")
+library("ggplot2")
+library("tidyverse")
+library("data.table")
+```
+
+See https://cran.r-project.org/web/packages/MatchIt/MatchIt.pdf pg8 for details of the dataset.
+
+## Peak at Data
+
+Task: load lalonde and peak at the first few rows
+
+```{r}
+data("lalonde")
+head(lalonde)
+```
+
+## Clean Data
+
+Task: Remove any of the observations where our outcome variable re78 is missing.
+
+```{r}
+sum(is.na(lalonde)) 
+data<-lalonde %>%
+  filter(re78 != 0)
+```
+
+# EDA
+
+## Real Earnings
+
+### Density of re78
+
+Goal: statistically describe our outcome variable
+
+Task: create statistical summary of re78
+
+```{r}
+summary(data$re78)
+```
+
+Task: Generate histogram of re78
+
+```{r}
+hist(data$re78)
+```
+
+Q: What does the density of the outcome variable suggest about our ability to elicit a treatment effect via Matching?
+
+A: 
+
+### Relation with Treatment
+
+Task: create boxplot of treat and re78 with a facet wrap by treatment status
+
+```{r}
+ggplot(data,aes(x=treat,y=re78)) + 
+  geom_boxplot() + 
+  facet_wrap(~treat)
+```
+
+Q: Do the box plots raise any concerns?
+
+A: 
+
+# Matching
+
+There are numerous ways to match within the MatchIt package. The idea is always the same: can we associate the treated observations with one or more controls in order to proxy a potential outcome?
+
+## Exact Matching
+
+### Matching on Age
+
+Goal: Estimate the treatment effect by matching only on age
+
+Process:
+
+-   Implement "matchit" with "treat" on "age" using the "exact" method
+-   Summarize the matches
+
+Note: By default, the MatchIt package conducts k:1 matching, grouping all the available controls for each treated. As such, using the "ratio" field to set the number of matches is not needed within the function.
+
+#### Create Matches
+
+Task: use matchit of treat by age using exact matching
+
+```{r}
+matches.Exact.Age <- ?(treat~age,data=data,method="exact", verbose = TRUE)
+```
+
+Task: summarize the matches
+
+```{r}
+summary(matches.Exact.Age)
+```
+
+Task: extract the matched samples
+
+```{r}
+matched.Exact.Age<-match.data(matches.Exact.Age) 
+head(matched.Exact.Age)
+```
+
+#### Who is matched?
+
+As an example, notice that units with NSW2 and NSW6 are in stratum 2 (i.e. they are matched).
+
+```{r}
+head(matches.Exact.Age$subclass)
+```
+
+Goal: Let's look at all observations that are matched to these NSW2 and NSW6.
+
+Task: Using dplyr, filter all the observations with subclass = 2
+
+```{r}
+matched.Exact.Age%>%
+  filter(subclass==2)
+```
+
+Q: Why did matchit put all of these units into the same stratum?
+
+A: 
+
+#### Who is not matched?
+
+Goal: Identify who is not matched and explain why.
+
+Task: Create a table built from age and treatment
+
+```{r}
+ContingencyTable <- table(data$age, data$treat)
+```
+
+Task: Visualize with a mosaic plot
+
+```{r}
+mosaicplot(ContingencyTable,
+           color = TRUE,
+           xlab = "Age", # label for x-axis
+           ylab = "Treatment Status", # label for y-axis
+           main = "Age"
+)
+```
+
+Task: Generate a proportions table
+
+```{r}
+proptbl = prop.table(ContingencyTable,margin=1)
+proptbl<-proptbl[order(proptbl[,1],decreasing = TRUE),]
+print(proptbl,digits = 2)
+```
+
+Q: What does the mosaic plot and prop table imply about the potential covariate imbalance?
+
+A: 
+
+#### Compute ATE via DiM
+
+Goal: Compute ATE via DiM
+
+Task: Extract re78 for the treated group among the matched sample
+
+```{r}
+AvgTreat<-matched.Exact.Age %>%
+  filter(? == 1)%>%
+  select(re78)
+```
+
+Task:Extract re78 for the untreated group among the matched sample
+
+```{r}
+AvgControl<-matched.Exact.Age %>%
+  filter(? == 0)%>%
+  select(re78)
+```
+
+Task: Compute difference in means
+
+```{r}
+TE.Exact.Age.DiM<-?
+TE.Exact.Age.DiM
+```
+
+Q: Interpret this ATE estimate. Why might you be cautious of this result?
+
+A:
+
+### Matching on Age & Educ
+
+#### Create Matches
+
+Goal: Create matches on Age and Education
+
+Task: Find matches for treat via age and education using exact matching
+
+```{r}
+matches.Exact.AgeEduc <- matchit(treat~?,data=data,method="exact",verbose = TRUE)
+```
+
+Task: summarize the matches
+
+```{r}
+summary(matches.Exact.AgeEduc) #The "un=FALSE" suppresses printing of the unmatched data
+```
+
+Task: extract the matched samples
+
+```{r}
+matched.Exact.AgeEduc<-match.data(matches.Exact.AgeEduc) 
+
+```
+
+Q: What do you notice about this matched sample compared to the previously constructed matched sample? Surmise a reason.
+
+A: 
+
+#### Compute ATE via DiM
+
+Goal: Compute ATE via DiM
+
+Task: Extract re78 for the treated group among the matched sample
+
+```{r}
+AvgTreat<-matched.Exact.AgeEduc %>%
+  filter(treat == ?)%>%
+  select(re78)
+```
+
+Task: Extract re78 for the untreated group among the matched sample
+
+```{r}
+AvgControl<-matched.Exact.AgeEduc %>%
+  filter(treat == ?)%>%
+  select(re78)
+```
+
+Task: Compute difference in means
+
+```{r}
+TE.Exact.AgeEduc.DiM<-?
+TE.Exact.AgeEduc.DiM
+```
+
+Q: Interpret your results. Compare them to the prior TE estimate. Do you trust them?
+
+A: 
+
+### Moving away from Exact
+
+Overall, exact matching is not wise in our setting due to the curse of dimensionality. Note that there are methods to combine exact matching, on one covariate perhaps, while doing approximate matching on others. See MatchIt documentation for details.
+
+## Nearest Neighbor Matching
+
+Perhaps the most widely used matching technique is Nearest Neighbor. The package computes the distance between each treated observation and control, then finds the one with the smallest distance.
+
+### NN - Euclidean
+
+#### Matching on Age
+
+Goal: Create matches using a euclidean nearest neighbor methods
+
+Task: find matches for treat by age using nearest neighbor scaled euclidean distance
+
+```{r}
+matches.NN.Age <- matchit(treat~?,method="nearest",distance="scaled_euclidean",verbose = TRUE,data=data)
+```
+
+Task: summarize the matches
+
+```{r}
+?(matches.NN.Age) #The "un=FALSE" suppresses printing of the unmatched data
+```
+
+Task: extract the matched samples
+
+```{r}
+matched.NN.Age<-match.data(?) 
+```
+
+Q: Why are there more unmatched control units than we saw when using exact matching?
+
+A: 
+
+#### Changing "Ratio"
+
+Goal: Examine what happens when you vary the "ratio" field within the MatchIt function
+
+Task:
+
+-   Using the same matchit implementation, add a field for ratio.
+-   Set ratio = 1 and run the code. Examine the number of matches.
+
+```{r}
+matches.NN.Age <- matchit(treat~age,method="nearest",distance="scaled_euclidean",verbose = TRUE,data=data, ratio=?)
+summary(matches.NN.Age) #The "un=FALSE" suppresses printing of the unmatched data
+matched.NN.Age<-match.data(matches.NN.Age) 
+head(matches.NN.Age$match.matrix)
+```
+
+Task: repeat for ratio = 2
+
+```{r}
+matches.NN.Age <- matchit(treat~age,method="nearest",distance="scaled_euclidean",verbose = TRUE,data=data,ratio=?)
+summary(matches.NN.Age) #The "un=FALSE" suppresses printing of the unmatched data
+matched.NN.Age<-match.data(matches.NN.Age) 
+head(matches.NN.Age$match.matrix)
+```
+
+Task: repeat for ratio = 3
+
+```{r}
+matches.NN.Age <- matchit(treat~age,method="nearest",distance="scaled_euclidean",verbose = TRUE,data=data,ratio=?)
+summary(matches.NN.Age) #The "un=FALSE" suppresses printing of the unmatched data
+matched.NN.Age<-match.data(matches.NN.Age) 
+head(matches.NN.Age$match.matrix)
+```
+
+Q: What does "ratio" do?
+
+A:
+
+#### Caliper
+
+Goal: Impose a caliper to improve the quality of matches
+
+Tasks:
+
+-   Apply matchit function to age only using scaled_euclidean distance
+-   Set the ratio = 3
+-   Set std.caliper = TRUE so that the caliper is quantified based on the standard deviation units of age
+-   Set the caliper = .1
+-   Preview the matches matrix
+
+```{r}
+matches.NN.Age.Caliper <- matchit(treat~age,method="nearest",distance="scaled_euclidean",verbose = TRUE,data=data,ratio=3,caliper = c(age=?), std.caliper = TRUE)
+head(matches.NN.Age.Caliper$match.matrix)
+```
+
+Q: Why did observation with ID NSW1 have 3 matches with matches.NN.Age, but only 2 in this example?
+
+A:
+
+
+```{r}
+IDs<-matches.NN.Age$match.matrix[1,]
+IDs<-append(IDs,"NSW1")
+data[IDs,]
+```
+
+#### Other options
+
+Within the Nearest Neighbor method we can alter the distance measure in various ways, Mahalanobis being a popular method.
+
+See the MatchIt documentation for a complete set of options.
+
+## Propensity Score Matching
+
+Task: Use matchit to match treat on age, educ, race, married, nodegree, re74, re75. Set method to "nearest". Set distance to "logit". Set ratio to 1. Set estimand to "ATT"
+```{r}
+matches.PS <- matchit(
+  treat ~ age + educ + race + married + nodegree + re74 + re75,
+  data     = data,
+  method   = "nearest",
+  distance = "?",
+  ratio    = 1,
+  estimand = "ATT"
+)
+```
+
+### Check Balance 
+Task: summarize the matches
+```{r}
+summary(?)
+```
+
+Q: Comment on the quality of the matches. 
+
+A: 
+
+
+
+Task: plot the matches
+```{r}
+plot(?, type = "jitter")
+
+```
+
+Q: Interpret the plot
+
+A: 
+
+
+Task: create matched sample with match.data
+```{r}
+matches.PS <- match.data(?)
+```
+
+### Treatment Effect 
+
+Task: Estimate the ATT
+```{r}
+att.PS <- lm(re78 ~ treat, data = matches.PS, weights = weights)
+
+
+att.PS.marg <- ?(
+  att.PS,
+  variables = "treat",
+  newdata   = matches.PS,
+  wts       = "weights"
+)
+att.PS.marg
+
+```
+Q: Interpret the ATT estimate
+
+
+
+
+
+## IPTW-style Estimation via Full Matching
+
+We construct weights based on the propensity score so that the weighted control group has the same covariate distribution as the treated group.
+
+We will use "full" matching within the matchit package to implement this approach.  Full matching attempts to optimize the allocation of all observations to "subclass" or "strat" that each contains one treated and one or more controls (or vice versa). This is a weighting method akin to IPTW.
+
+### Create Matches
+
+Task: Implement matchit with treat on age, educ, race, married, nodegree, re74, re75. Set method to "full". Set estimand to "ATT"
+
+```{r}
+matches.Full.IPTW <- matchit(?~age+educ+race+married+nodegree+re74+re75,
+                  data=data,method = "full", estimand = "ATT")
+```
+
+Task: Create matched sample with match.data
+
+```{r}
+matched.Full.IPTW <- ?(matches.Full.IPTW)
+head(matched.Full.IPTW)
+```
+
+#### Visualize Matches
+
+Goal: Visualize the (un)matched (un)treated units
+
+Task: Plot matches.Full.PS. Set type to jitter
+
+```{r}
+plot(?, type = "jitter", interactive = FALSE)
+```
+
+Q: Are there untreated units? Do we have common support?
+
+A:
+
+
+
+#### Visualizing weights
+
+Goal: Examine how matching weights vary for the control / treated groups.
+
+Task: Set married to a factor variable
+
+```{r}
+data$married<- factor(data$married)
+```
+
+Task: Set nodegree to a factor variable
+
+```{r}
+data$nodegree<-factor(data$nodegree)
+```
+
+Task: Set treat to a factor variable
+
+```{r}
+data$treat<-factor(data$treat)
+```
+
+Task: Estimate a glm with binomial link. Treat = f(age, educ, race, married, nodegree, re74, re75)
+
+```{r}
+propmodel<-?(treat~age+educ+race+married+nodegree+re74+re75,
+                  data=data,family = "binomial")
+```
+
+Task: generate a temp dataframe equal to data
+
+```{r}
+temp<-data
+```
+
+Task: add a column called propscore equal to the fitted values
+
+```{r}
+temp$propscore<-propmodel$?
+```
+
+Task: add a column called wgts equal to the weights
+
+```{r}
+temp$wgts<-matches.Full.IPTW$weights
+```
+
+Task: Use ggplot to plot prop score weights vs estimated prop score
+
+```{r}
+ggplot(temp) +
+  aes(
+    x = propscore,
+    y = wgts,
+    colour = treat,
+    size = treat,
+    group = treat
+  ) +
+  geom_point(shape = "circle") +
+  scale_color_viridis_d(option = "viridis", direction = 1) +
+  theme_minimal()
+
+```
+
+Q: Explain how the weights vary with propscore across the two groups.
+
+A:
+
+
+
+#### Common Support
+
+Goal: Impose common support
+
+Task: Reapply matchit to treat and the entire list of covariates. Impose discard = control, which tells matchit to drop control units that are outside of the common support (i.e. less than the min of the treated prop score or greater the the max of treated prop scores)
+
+```{r}
+matches.Full.IPTW.discarded <- ?(treat~age+educ+race+married+nodegree+re74+re75,
+                  data=data,method = "full", estimand = "ATT",discard = "control",reestimate = TRUE)
+```
+
+Task: create a temp dataframe equal to data. Add the weights and fitted values
+
+```{r}
+temp<-data
+temp$wgts<-matches.Full.IPTW$weights
+temp$propscore<-propmodel$fitted.values
+```
+
+Task: add a column called discarded to the temp dataframe equal to the discarded column from matches.Full.PS.discarded. Set as a factor variable.
+
+```{r}
+temp$discarded<-factor(matches.Full.IPTW.discarded$discarded)
+head(temp)
+```
+
+Task: Visualize which units are discarded
+
+```{r}
+ggplot(temp) +
+  aes(
+    x = propscore,
+    y = wgts,
+    colour = treat,
+    size = discarded
+  ) +
+  geom_point(shape = "bullet") +
+  scale_color_hue(direction = 1) +
+  theme_minimal()
+
+ggplot(temp, aes(x=propscore, y=wgts, group=discarded)) +
+  geom_point(aes(shape=discarded, color=treat, size = discarded))
+
+
+```
+
+Q: Which units are dropped? Why?
+
+A:
+
+d due to our setting "control". See MatchIt documentation for altering that setting.
+
+### Assess Balance
+
+#### Std Mean Diff Table
+
+Task: summarize matches.Full.PS with pair.dist = FALSE
+
+```{r}
+?(matches.Full.IPTW, pair.dist = FALSE)
+```
+
+Q: Interpret:
+
+A:
+
+
+
+Q: Does the data seem balanced?
+
+A:
+
+
+
+#### Mean Diff Plot
+
+Sometimes this is referred to as a "Love Plot".
+
+Goal: Visualize the covariate (im)balance via standardized mean difference
+
+Task: Use the summary command on matches.Full.IPTW
+
+```{r}
+matches.Full.IPTW.sum <- ?(matches.Full.IPTW) 
+```
+
+Task: Plot that summary
+
+```{r}
+plot(?, var.order = "unmatched")
+```
+
+Q: How can you "see" the covariate imbalance before matching? Did it improve for all covariates after matching?
+
+
+
+
+#### Data transformations
+
+The Dehejia and Wahba study accounts for the fact that covariates re74 and re75 (coded as zeros) are missing for a portion of our dataset by reconducting their analysis on subsets with and without these observations.
+
+I don't want to recreate that aspect of their paper, but it does provide a nice opportunity to illustrate how to include additional variables in the summary plots and tables.
+
+Goal: Include age squared and dummies for re74 and re75
+
+Tasks: 
+
+- Run the summary command on matches.Full.PS 
+- Include the addlvariables command for I(age\^2), I(re74==0), and I(re75==0) 
+- Also include interactions between educ and race
+
+```{r}
+matches.Full.IPTW.sum <- ?(matches.Full.IPTW, addlvariables = ~ I(age^2) + I(re74==0) + I(re75==0) + educ:race) 
+```
+
+Task: plot the matches with var.order umatched
+
+```{r}
+plot(matches.Full.IPTW.sum, var.order = "?")
+```
+
+Q: What does the love plot tell us about the additional variables?
+
+
+
+#### QQ plot
+
+(Twoway) QQ plots compare the densities of two series. In our case, each dot captures the value of the covariate for a treated unit along the vertical and the value for the corresponding quantile of a control unit. For instance, consider the covariate age. We would find who is the oldest among the treated employees. Let's say that is 45. We would then find the age of the oldest untreated employee. Let's say that's 65. We would place a dot at (x,y) coordinate (45,65). We would repeat for every quantile of the data.
+
+In the case of a factor variable, the interpretation is similar. Let's consider race which is a factor with 3 levels: black, hispanic, and white. We can onehot encode race to generate black = 1 or 0, etc. There are only four places in the QQ plot for the data to reside due to the binary nature (top left, top right, bottom left, bottom right). Consider a toy example wherein the treated sample has 3 black=1 and 1 black=0, and the control sample has 2 black=1 and 2 black=1. We then have four points (control, treated) on the QQ plot (1,1), (1,1), (0,1), and (0,0).
+
+Remember that QQ plots don't need equal sample sizes across the comparison groups.
+
+Goal: Examine the balance of race using a QQ plot.
+
+Task: Plot the matches.Full.IPTW. Set type = qq. Select only race with which.xs
+
+```{r}
+plot(?, type = "qq", which.xs = ~race)
+```
+
+Q: How do you "see" that matching improved the balance of the race variable?
+
+A:
+
+
+
+#### Density plots
+
+We can also visually compare the empirical densities to judge covariate (im)balance.
+
+Goal: Examine the balance of educ, age, and nodegree.
+
+Task: Plot matches.Full.PS. Set type to density. Set which.xs to educ, nodegree, and age
+
+```{r}
+plot(?, type = "density", which.xs = ~educ+nodegree+age)
+```
+
+Q: How do you "see" the change in balance after matching?
+
+A:
+
+
+
+
+
+### Treatment Effects via G Computation
+
+There are many approaches to compute treatment effects now that we have the matched data. The MatchIt package uses a flexible method (called G computation) that encompasses many such approaches. 1) Fit a model of the outcome as a function of the covariates. 2) For each observation, use that fitted model to predict the outcome as if that observation was treated. Repeat assuming not treated. 3) Compute a weighted average of the predictions for the treated. Repeat for the not treated. 4) Subtract the averages for the treatment effect.
+
+#### ATT
+
+Goal: Estimate ATT
+
+Process:
+
+-   Estimate linear regression of re78 upon all covariates using only the matched data
+-   Then use the avg-comparisons function from MatchIt to estimate the ATT.
+-   vcov --- robust standard errors to deal with heteroscedasticity which might be clustered (i.e. cluster robust). The "subclass" designation captures the strata into which each observation is placed during the matching process.
+-   weights --- typically advisable to estimate the model and evaluate with weights from the prop score model to ensure that this information is used. Recall that the weights produced illustrate the relative importance of each observation.
+
+
+Task: Estimate OLS of re78 on treat, age, educ, race, married. nodegree, re74, re75. Use the matched.Full.IPTW dataset and set weights.
+
+```{r}
+model.Full.IPTW.ATT<-lm(re78~treat+age+educ+race+married+nodegree+re74+re75, data=, weights = weights)
+```
+
+Task: use avg_comparisons to determine the ATT. Set the vcov to \~subclass.
+
+```{r}
+TE.ATT<-avg_comparisons(
+  model.Full.IPTW.ATT,
+  variables = "treat",
+  newdata = subset(matched.Full.IPTW,treat==?),
+  vcov = ~subclass,
+  wts = "weights"
+  )
+TE.ATT
+```
+
+Q: Interpret the ATT estimate. Is it statistically significant?
+
+A:
+
+
+
+
+Goal: Predict the potential outcomes for the treated group
+
+Tasks:
+
+-   Apply the avg_predictions function from the MatchIt package to the linear model of re78
+-   Set variables to "treat"
+-   Set newdata to the subset of matched data pertaining to the treated units
+
+```{r}
+PotOutcomes.ATT<-avg_predictions(
+  model.Full.IPTW.ATT,
+  variables = "treat",
+  newdata = subset(matched.Full.IPTW,treat==?))
+PotOutcomes.ATT
+```
+
+
+
+#### ATC
+
+Goal: Generate the ATC
+
+Task: Implement matchit of treat on ageg, educ, race, married, nodegree, re74, re85, with ATC as the estimand.
+
+```{r}
+matches.Full.IPTW.ATC <- matchit(treat~age+educ+race+married+nodegree+re74+re75,
+                  data=data,method = "full", estimand = "?")
+```
+
+Task: extract the matched data
+
+```{r}
+matched.Full.IPTW.ATC <- match.data(?)
+```
+
+Task: Linearly regress re78 on all of the covariates using only the matched data
+
+```{r}
+model.Full.IPTW.ATC<-?(re78~treat+age+educ+race+married+nodegree+re74+re75, data=matched.Full.IPTW.ATC, weights = weights)
+```
+
+Task: Use avg_comparisons to estimate the ATC
+
+```{r}
+TE.ATC<-avg_comparisons(
+  ?,
+  variables = "treat",
+  newdata = matched.Full.IPTW.ATC,
+  vcov = ~subclass,
+  wts = "weights"
+  )
+TE.ATC
+```
+
+Task: Use avg_predictions to estimate the potential outcomes
+
+```{r}
+PotOutcomes.ATC<-avg_predictions(
+  ?,
+  variables = "treat",
+  newdata = matched.Full.IPTW.ATC
+)
+PotOutcomes.ATC
+```
+
+#### ATE
+
+Goal: Generate the ATE
+
+Task: Implement matchit with ATE as the estimand
+
+```{r}
+matches.Full.IPTW.ATE <- matchit(treat~age+educ+race+married+nodegree+re74+re75,
+                  data=data,method = "full", estimand = "?")
+```
+
+Task: extract the matched data
+
+```{r}
+matched.Full.IPTW.ATE <- ?(matches.Full.IPTW.ATE)
+```
+
+Task: estimate an OLS of re78 on treat, age, educ, race, married, nodegree, re74, re75 on matched.Full.IPTW.ATE and set weights.
+
+```{r}
+model.Full.IPTW.ATE<-lm(re78~treat+age+educ+race+married+nodegree+re74+re75, data=?, weights = weights)
+```
+
+Task: estimate ATE with avg_comparison
+
+```{r}
+TE.ATE<-?(
+  model.Full.IPTW.ATE,
+  variables = "treat",
+  newdata = matched.Full.IPTW.ATE,
+  vcov = ~subclass,
+  wts = "weights"
+  )
+TE.ATE
+```
+
+Task: Use avg_predictions to estimate the potential outcomes
+
+```{r}
+PotOutcomes.ATE<-?(
+  model.Full.IPTW.ATE,
+  variables = "treat",
+  newdata = matched.Full.IPTW.ATE
+)
+PotOutcomes.ATE
+```
+
+#### Summarize TE's
+
+Task: create temporary for the ATT estimates
+
+```{r}
+a<-c(PotOutcomes.ATT$estimate[1],PotOutcomes.ATT$estimate[2],TE.ATT$estimate,TE.ATT$conf.low,TE.ATT$conf.high)
+```
+
+Task: create analogous object for the ATC. Notice the ordering of the potential outcomes differs for ATT vs ATE/ATC
+
+```{r}
+b<-c(PotOutcomes.ATC$estimate[2],PotOutcomes.ATC$estimate[1],TE.ATC$estimate,TE.ATC$conf.low,TE.ATC$conf.high)
+```
+
+Task: create analogous object for the ATE. Notice the ordering of the potential outcomes differs for ATT vs ATE/ATC
+
+```{r}
+c<-c(PotOutcomes.ATE$estimate[2],PotOutcomes.ATE$estimate[1],TE.ATE$estimate,TE.ATE$conf.low,TE.ATE$conf.high)
+```
+
+Task: create an object called df that is a dataframe containing the three temp objects above.
+
+```{r}
+df<-data.frame(a,b,c)
+```
+
+Task: transpose df and provide column and rownames.
+
+```{r}
+dft<-transpose(df)
+colnames(dft)<-c('PotOutWoutTrain','PotOutWTrain','TE','TE2.5CI','TE97.5CI')
+rownames(dft)<- c('Treated','Control','All')
+dft
+```
+
+Q: Compare and contrast the 3 TE estimates. Can you interpret the TEs in our case?
+
+A:
+
+
